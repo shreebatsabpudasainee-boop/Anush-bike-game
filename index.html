@@ -789,6 +789,110 @@
       pointer-events: none;
     }
 
+    .tilt-hud {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 9px 14px;
+      border-radius: 18px;
+      background: rgba(14, 18, 25, 0.52);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(100, 232, 255, 0.36);
+      pointer-events: auto;
+      cursor: pointer;
+      min-width: 146px;
+      max-width: 190px;
+      transition: transform 0.08s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .tilt-hud:active {
+      transform: scale(0.95);
+    }
+
+    .tilt-hud.needs-perm {
+      border-color: rgba(255, 159, 10, 0.85);
+      background: rgba(64, 38, 12, 0.68);
+      animation: tiltPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes tiltPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 159, 10, 0.42); }
+      50% { box-shadow: 0 0 18px 2px rgba(255, 159, 10, 0.58); }
+    }
+
+    .tilt-hud-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(245, 247, 250, 0.88);
+      white-space: nowrap;
+    }
+
+    .tilt-track {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .tilt-center-tick {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    .tilt-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #32d7ff;
+      box-shadow: 0 0 10px rgba(50, 215, 255, 0.9);
+      transform: translate(-50%, -50%);
+      transition: left 0.05s linear;
+    }
+
+    .tilt-hud.needs-perm .tilt-track {
+      display: none;
+    }
+
+    .tilt-quick-pads {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(14, 18, 25, 0.48);
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .tilt-quick-pads:active {
+      transform: scale(0.94);
+    }
+
+    .tilt-left-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      pointer-events: none;
+    }
+
     /* Modals: Pause & Results */
     .modal-screen {
       background: rgba(8, 10, 15, 0.72);
@@ -980,11 +1084,11 @@
             <span>Race Now</span>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
           </button>
-          <button id="ctrlCycleBtn" class="btn-secondary">Controls: Pads</button>
+          <button id="ctrlCycleBtn" class="btn-secondary">Controls: Tilt</button>
         </div>
 
         <div class="ctrl-hint" id="ctrlHintText">
-          Auto-gas ON • Tap Left/Right or swipe • Keyboard: Arrows/WASD + Space
+          Auto-gas ON • Lean phone left/right to steer • Tap Nitro to boost
         </div>
       </div>
     </div>
@@ -1044,6 +1148,17 @@
           <button id="padRight" class="touch-pad" aria-label="Steer Right">▶</button>
         </div>
 
+        <div id="tiltLeftWrap" class="tilt-left-wrap">
+          <button id="tiltHudBtn" class="tilt-hud" style="display:flex" aria-label="Tilt Steering Meter and Recenter">
+            <span class="tilt-hud-label" id="tiltHudLabel">Tilt • Tap to Center</span>
+            <div class="tilt-track">
+              <div class="tilt-center-tick"></div>
+              <div class="tilt-dot" id="tiltDot"></div>
+            </div>
+          </button>
+          <button id="tiltToPadsBtn" class="tilt-quick-pads" aria-label="Switch to Touch Buttons">Use Buttons</button>
+        </div>
+
         <div id="modeHintChip" class="swipe-hint" style="display:none">Drag horizontally to steer</div>
 
         <div class="ctrl-cluster" id="rightPads">
@@ -1064,8 +1179,13 @@
         <p class="modal-sub">Catch your breath — track is waiting</p>
         <div class="seg" style="margin:2px 0">
           <button id="pauseAutoGasBtn" class="active">Auto-Gas: ON</button>
-          <button id="pauseCtrlBtn">Pads</button>
+          <button id="pauseCtrlBtn">Tilt</button>
           <button id="pauseHeadBtn">Photo Head</button>
+        </div>
+        <div id="tiltSettingsRow" class="seg" style="margin:2px 0">
+          <button data-sens="gentle">Gentle</button>
+          <button data-sens="normal" class="active">Normal</button>
+          <button data-sens="sharp">Sharp</button>
         </div>
         <div class="modal-actions">
           <button id="resumeBtn" class="btn-primary">Resume Race</button>
@@ -1290,6 +1410,12 @@
       const timeLabelMob = $('timeLabelMob');
 
       const leftPads = $('leftPads');
+      const tiltLeftWrap = $('tiltLeftWrap');
+      const tiltHudBtn = $('tiltHudBtn');
+      const tiltHudLabel = $('tiltHudLabel');
+      const tiltDot = $('tiltDot');
+      const tiltToPadsBtn = $('tiltToPadsBtn');
+      const tiltSettingsRow = $('tiltSettingsRow');
       const padLeft = $('padLeft');
       const padRight = $('padRight');
       const padBrake = $('padBrake');
@@ -1304,14 +1430,24 @@
         bike: 'crimson',
         mode: 'gp',
         head: 'photo',
-        controls: 'pads', // 'pads' | 'swipe' | 'tilt'
+        controls: 'tilt', // 'tilt' (default) | 'pads' | 'swipe'
+        tiltSens: 'normal', // 'gentle' | 'normal' | 'sharp'
+        tiltDefaultV2: true,
         autoGas: true,
         muted: false,
         bestScore: 0
       };
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        if (saved && typeof saved === 'object') prefs = Object.assign(prefs, saved);
+        if (saved && typeof saved === 'object') {
+          prefs = Object.assign(prefs, saved);
+          // Switch users who only had the old default ('pads') to Tilt steering once, keeping scores & selections
+          if (!saved.tiltDefaultV2) {
+            prefs.controls = 'tilt';
+            prefs.tiltDefaultV2 = true;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
+          }
+        }
       } catch {}
 
       function savePrefs() {
@@ -1525,6 +1661,13 @@
       let swipeTouchId = null;
       let swipeStartX = 0;
       let tiltListenerActive = false;
+      let tiltRawAngle = 0;
+      let tiltZero = 0;
+      let tiltCalibrated = false;
+      let tiltTarget = 0;
+      let tiltPermissionState = 'unknown'; // 'unknown' | 'granted' | 'denied' | 'unsupported'
+      const TILT_MAX_ANGLE = { gentle: 26, normal: 18, sharp: 12 };
+      const TILT_DEADZONE = 2.0;
 
       // ---------- Track Builder ----------
       function addSegment(curve, y) {
@@ -1782,6 +1925,13 @@
       }
 
       function startGame() {
+        // Call iOS motion permission synchronously inside the user tap gesture
+        if (prefs.controls === 'tilt' && tiltPermissionState !== 'granted') {
+          requestGyroPermission();
+        }
+        tiltCalibrated = false;
+        tiltTarget = 0;
+        input.tiltSteer = 0;
         sound.unlock();
         resetRace();
         state = 'countdown';
@@ -1790,7 +1940,6 @@
         resultScreen.classList.add('hidden');
         hud.classList.remove('hidden');
         applyControlModeUI();
-        if (prefs.controls === 'tilt') requestGyroPermission();
         updateHUD();
       }
 
@@ -1936,6 +2085,12 @@
         raceTime += dt;
         const bike = BIKES[prefs.bike];
         const seg = segments[Math.floor(playerZ / SEG_LEN) % segments.length];
+
+        // Smooth tilt steering so tiny hand tremors disappear while leaning hard responds fast
+        if (prefs.controls === 'tilt') {
+          input.tiltSteer += (tiltTarget - input.tiltSteer) * Math.min(1, dt * 14);
+          if (Math.abs(input.tiltSteer) < 0.008 && tiltTarget === 0) input.tiltSteer = 0;
+        }
 
         // Compute steering input (-1..1)
         let steer = 0;
@@ -2241,6 +2396,12 @@
         riderCam.style.transform = `rotate(${(lean * 18).toFixed(1)}deg) scale(${isBoosting ? 1.07 : 1})`;
         riderCam.classList.toggle('boost', isBoosting || boostFlash > 0);
         riderCam.classList.toggle('hit', hitFlash > 0.05);
+
+        // Live Tilt level indicator dot
+        if (prefs.controls === 'tilt' && tiltDot) {
+          const pctTilt = 50 + Math.max(-1, Math.min(1, input.tiltSteer)) * 42;
+          tiltDot.style.left = pctTilt.toFixed(1) + '%';
+        }
       }
 
       // ---------- Projection & Drawing ----------
@@ -3119,39 +3280,113 @@
         return typeof window.orientation === 'number' ? window.orientation : 0;
       }
 
-      function onDeviceOrientation(e) {
-        if (e.gamma === null || e.gamma === undefined) return;
-        // Portrait uses gamma, landscape flips to beta
-        const angle = ((getScreenAngle() % 360) + 360) % 360;
-        let raw = e.gamma;
-        if (angle === 90) raw = e.beta;
-        else if (angle === 270) raw = -e.beta;
-        else if (angle === 180) raw = -e.gamma;
-        input.tiltSteer = Math.max(-1, Math.min(1, (raw || 0) / 22));
+      function updateTiltHudLabel() {
+        if (!tiltHudBtn || !tiltHudLabel) return;
+        const needsPerm = typeof DeviceOrientationEvent !== 'undefined'
+          && typeof DeviceOrientationEvent.requestPermission === 'function'
+          && tiltPermissionState !== 'granted';
+        tiltHudBtn.classList.toggle('needs-perm', needsPerm);
+        if (needsPerm) {
+          tiltHudLabel.textContent = 'Tap to Enable Tilt';
+        } else if (tiltPermissionState === 'denied') {
+          tiltHudLabel.textContent = 'Tilt Blocked • Use Pads';
+        } else {
+          tiltHudLabel.textContent = 'Tilt • Tap to Center';
+        }
       }
 
-      async function requestGyroPermission() {
+      function recenterTilt(silent = false) {
+        tiltZero = Math.max(-28, Math.min(28, tiltRawAngle));
+        tiltCalibrated = true;
+        tiltTarget = 0;
+        input.tiltSteer = 0;
+        if (!silent) showToast('Tilt centered! Lean left/right to turn');
+      }
+
+      function onDeviceOrientation(e) {
+        const angle = ((getScreenAngle() % 360) + 360) % 360;
+        const isLandscape = angle === 90 || angle === 270;
+        const raw = isLandscape
+          ? (e.beta === null || e.beta === undefined ? null : (angle === 90 ? e.beta : -e.beta))
+          : (e.gamma === null || e.gamma === undefined ? null : (angle === 180 ? -e.gamma : e.gamma));
+        if (raw === null || Number.isNaN(raw)) return;
+
+        tiltPermissionState = 'granted';
+        tiltRawAngle = raw;
+
+        if (!tiltCalibrated) {
+          // Auto-center to how the player is comfortably holding the phone
+          tiltZero = Math.max(-28, Math.min(28, raw));
+          tiltCalibrated = true;
+          updateTiltHudLabel();
+        }
+
+        const delta = raw - tiltZero;
+        const absDelta = Math.abs(delta);
+        if (absDelta <= TILT_DEADZONE) {
+          tiltTarget = 0;
+        } else {
+          const maxAngle = TILT_MAX_ANGLE[prefs.tiltSens] || 18;
+          const norm = Math.min(1, (absDelta - TILT_DEADZONE) / Math.max(4, maxAngle - TILT_DEADZONE));
+          tiltTarget = Math.sign(delta) * Math.pow(norm, 1.15);
+        }
+      }
+
+      window.addEventListener('orientationchange', () => {
+        tiltCalibrated = false;
+        tiltTarget = 0;
+        input.tiltSteer = 0;
+      });
+      if (screen.orientation && screen.orientation.addEventListener) {
+        screen.orientation.addEventListener('change', () => {
+          tiltCalibrated = false;
+          tiltTarget = 0;
+          input.tiltSteer = 0;
+        });
+      }
+
+      function requestGyroPermission() {
         try {
-          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            const res = await DeviceOrientationEvent.requestPermission();
-            if (res !== 'granted') {
-              showToast('Tilt permission denied — switched to Pads');
-              prefs.controls = 'pads';
-              applyControlModeUI();
-              savePrefs();
-              return;
-            }
+          if (typeof DeviceOrientationEvent === 'undefined') {
+            tiltPermissionState = 'unsupported';
+            updateTiltHudLabel();
+            showToast('No tilt sensor detected — use arrows or buttons');
+            return;
           }
+          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            DeviceOrientationEvent.requestPermission().then((res) => {
+              if (res === 'granted') {
+                tiltPermissionState = 'granted';
+                tiltCalibrated = false;
+                if (!tiltListenerActive) {
+                  window.addEventListener('deviceorientation', onDeviceOrientation, true);
+                  tiltListenerActive = true;
+                }
+                updateTiltHudLabel();
+                showToast('Tilt steering ready — lean left/right!');
+              } else {
+                tiltPermissionState = 'denied';
+                updateTiltHudLabel();
+                showToast('Tilt denied — switch to Buttons or re-allow in Safari');
+              }
+            }).catch(() => {
+              updateTiltHudLabel();
+              showToast('Tap "Enable Tilt" during race to allow motion');
+            });
+            return;
+          }
+          // Non-iOS or older browsers: attach listener directly
+          tiltPermissionState = 'granted';
+          tiltCalibrated = false;
           if (!tiltListenerActive) {
             window.addEventListener('deviceorientation', onDeviceOrientation, true);
             tiltListenerActive = true;
           }
-          showToast('Tilt steering active — lean your phone!');
+          updateTiltHudLabel();
         } catch {
-          showToast('Tilt unavailable here — using Pads');
-          prefs.controls = 'pads';
-          applyControlModeUI();
-          savePrefs();
+          tiltPermissionState = 'unsupported';
+          updateTiltHudLabel();
+          showToast('Tilt unavailable here — use arrows or buttons');
         }
       }
 
@@ -3207,7 +3442,7 @@
       }
 
       function applyControlModeUI() {
-        const labels = { pads: 'Pads', swipe: 'Swipe', tilt: 'Tilt' };
+        const labels = { tilt: 'Tilt', pads: 'Pads', swipe: 'Swipe' };
         $('ctrlCycleBtn').textContent = `Controls: ${labels[prefs.controls]}`;
         $('pauseCtrlBtn').textContent = labels[prefs.controls];
         $('pauseAutoGasBtn').textContent = `Auto-Gas: ${prefs.autoGas ? 'ON' : 'OFF'}`;
@@ -3215,22 +3450,25 @@
         $('pauseHeadBtn').textContent = prefs.head === 'photo' ? 'Photo Head' : 'Helmet Head';
 
         leftPads.style.display = prefs.controls === 'pads' ? 'flex' : 'none';
+        tiltLeftWrap.style.display = prefs.controls === 'tilt' ? 'flex' : 'none';
+        tiltSettingsRow.style.display = prefs.controls === 'tilt' ? 'flex' : 'none';
+        tiltSettingsRow.querySelectorAll('button').forEach(b => {
+          b.classList.toggle('active', b.dataset.sens === (prefs.tiltSens || 'normal'));
+        });
         padGas.style.display = prefs.autoGas ? 'none' : 'inline-flex';
         if (prefs.controls === 'swipe') {
           modeHintChip.style.display = 'inline-block';
           modeHintChip.textContent = 'Drag horizontally to steer';
-        } else if (prefs.controls === 'tilt') {
-          modeHintChip.style.display = 'inline-block';
-          modeHintChip.textContent = 'Tilt iPhone to steer';
         } else {
           modeHintChip.style.display = 'none';
         }
+        updateTiltHudLabel();
 
         const gasTag = prefs.autoGas ? 'Auto-gas ON' : 'Manual Gas';
         const hintMap = {
+          tilt: gasTag + ' • Lean phone left/right to steer • Tap Nitro to boost',
           pads: gasTag + ' • Thumb pads • Keyboard: Arrows/WASD + Space',
-          swipe: gasTag + ' • Slide horizontally to steer • Tap Nitro to boost',
-          tilt: gasTag + ' • Lean iPhone left/right to steer • Tap Nitro to boost'
+          swipe: gasTag + ' • Slide horizontally to steer • Tap Nitro to boost'
         };
         $('ctrlHintText').textContent = hintMap[prefs.controls];
       }
@@ -3259,6 +3497,9 @@
         } else if (state === 'paused') {
           state = 'playing';
           clearInputs();
+          tiltCalibrated = false;
+          tiltTarget = 0;
+          input.tiltSteer = 0;
           pauseScreen.classList.add('hidden');
         }
       }
@@ -3298,14 +3539,49 @@
       $('garageBtn').addEventListener('click', goHome);
 
       function cycleControls() {
-        const order = ['pads', 'swipe', 'tilt'];
+        const order = ['tilt', 'pads', 'swipe'];
         prefs.controls = order[(order.indexOf(prefs.controls) + 1) % order.length];
         savePrefs();
+        if (prefs.controls === 'tilt') {
+          tiltCalibrated = false;
+          tiltTarget = 0;
+          input.tiltSteer = 0;
+          requestGyroPermission();
+        }
         applyControlModeUI();
-        if (prefs.controls === 'tilt') requestGyroPermission();
       }
       $('ctrlCycleBtn').addEventListener('click', cycleControls);
       $('pauseCtrlBtn').addEventListener('click', cycleControls);
+
+      tiltHudBtn.addEventListener('click', () => {
+        sound.unlock();
+        const needsPerm = typeof DeviceOrientationEvent !== 'undefined'
+          && typeof DeviceOrientationEvent.requestPermission === 'function'
+          && tiltPermissionState !== 'granted';
+        if (needsPerm) {
+          requestGyroPermission();
+        } else {
+          recenterTilt(false);
+        }
+      });
+
+      tiltToPadsBtn.addEventListener('click', () => {
+        sound.unlock();
+        prefs.controls = 'pads';
+        savePrefs();
+        applyControlModeUI();
+        showToast('Switched to touch buttons');
+      });
+
+      tiltSettingsRow.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          sound.unlock();
+          prefs.tiltSens = btn.dataset.sens;
+          savePrefs();
+          applyControlModeUI();
+          showToast(`Tilt sensitivity: ${btn.textContent}`);
+        });
+      });
 
       $('pauseAutoGasBtn').addEventListener('click', () => {
         prefs.autoGas = !prefs.autoGas;

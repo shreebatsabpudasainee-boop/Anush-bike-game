@@ -1,4 +1,4 @@
-const CACHE = 'apex-rider-v2';
+const CACHE = 'apex-rider-v3';
 const ASSETS = [
   './',
   './index.html',
