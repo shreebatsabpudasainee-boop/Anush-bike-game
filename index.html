@@ -8,6 +8,11 @@
   <meta name="apple-mobile-web-app-title" content="Apex Rider" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#101318" />
+  <meta name="description" content="High-speed arcade superbike racing game built for iPhone Safari with touch, swipe, and tilt controls, 3 tracks, and 3 superbikes." />
+  <meta property="og:title" content="Apex Rider — Turbo Highway" />
+  <meta property="og:description" content="Play Apex Rider in Safari on iPhone or desktop — 3 scenic tracks, 3 superbikes, Grand Prix & Endless Highway modes." />
+  <meta property="og:image" content="./assets/hero-banner.jpg" />
+  <meta property="og:type" content="website" />
   <title>Apex Rider — Turbo Highway</title>
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
   <style>
@@ -1073,7 +1078,7 @@
     <!-- RESULTS / FINISH MODAL -->
     <div id="resultScreen" class="screen modal-screen hidden">
       <div class="modal-card">
-        <img class="podium-avatar" src="./assets/rider-portrait.jpg" alt="Rider finish" />
+        <img class="podium-avatar" src="./assets/rider-podium.jpg" alt="Rider finish podium" style="object-position:center 16%" />
         <h2 id="resTitle">1st Place!</h2>
         <p class="modal-sub" id="resSub">Sunlit Valley • Crimson RR</p>
         <div class="results-grid">
@@ -1097,13 +1102,16 @@
         <img class="podium-avatar" src="./assets/apple-touch-icon.png" alt="Apex Rider App Icon" style="border-radius:22px;border-color:rgba(255,255,255,0.4)" />
         <h2>Play on iPhone</h2>
         <p class="modal-sub">Full-screen app experience in Safari</p>
-        <div style="text-align:left;font-size:13px;line-height:1.5;color:rgba(255,255,255,0.88);background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:14px;">
-          1. Open the PWA <b>index.html</b> link in <b>Safari</b> on iPhone.<br/>
-          2. Tap the <b>Share</b> button.<br/>
+        <div style="text-align:left;font-size:13px;line-height:1.55;color:rgba(255,255,255,0.88);background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:14px;">
+          1. Open this game link in <b>Safari</b> on your iPhone.<br/>
+          2. Tap the <b>Share</b> button at the bottom of Safari.<br/>
           3. Choose <b>Add to Home Screen</b> for full-screen icon play!<br/>
-          4. Switch Controls to <b>Tilt</b> to steer by leaning your iPhone.
+          4. Switch Controls to <b>Tilt</b> to steer by leaning your phone.
         </div>
-        <button id="closeIosBtn" class="btn-primary">Got It</button>
+        <div class="modal-actions">
+          <button id="copyLinkBtn" class="btn-secondary">Copy Game Link</button>
+          <button id="closeIosBtn" class="btn-primary">Got It</button>
+        </div>
       </div>
     </div>
 
@@ -1241,6 +1249,22 @@
       const $ = (id) => document.getElementById(id);
       const canvas = $('gameCanvas');
       const ctx = canvas.getContext('2d', { alpha: false });
+      const FONT_FAMILY = getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || '-apple-system, BlinkMacSystemFont, sans-serif';
+
+      // Polyfill roundRect for older iOS Safari (< 16.0)
+      if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+        CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+          let rad = typeof r === 'number' ? r : (Array.isArray(r) ? r[0] || 0 : 0);
+          rad = Math.max(0, Math.min(rad, Math.abs(w) / 2, Math.abs(h) / 2));
+          this.moveTo(x + rad, y);
+          this.arcTo(x + w, y, x + w, y + h, rad);
+          this.arcTo(x + w, y + h, x, y + h, rad);
+          this.arcTo(x, y + h, x, y, rad);
+          this.arcTo(x, y, x + w, y, rad);
+          this.closePath();
+          return this;
+        };
+      }
 
       const titleScreen = $('titleScreen');
       const hud = $('hud');
@@ -1485,6 +1509,8 @@
       let calloutTimer = 0;
       let finishPosition = 1;
       let demoZ = 0;
+      let wipeoutTimer = null;
+      let lastRank = 8;
 
       // Input state
       const input = {
@@ -1660,13 +1686,20 @@
           segments[i].ramp = lanes[Math.floor(Math.random() * lanes.length)];
         }
 
-        // Traffic Cars
+        // Traffic Cars (spaced so they never overlap or block all 3 lanes at once)
         const carColors = ['#d9413b', '#2b7de9', '#f2b705', '#e9eef2', '#26a69a', '#ff7043', '#6b778c'];
         const carTypes = ['coupe', 'hatch', 'van'];
         const trafficCount = Math.floor(segments.length / 18);
-        for (let i = 0; i < trafficCount; i++) {
+        let attempts = 0;
+        while (traffic.length < trafficCount && attempts < trafficCount * 12) {
+          attempts++;
           const z = (45 + Math.floor(Math.random() * (segments.length - 75))) * SEG_LEN;
           const lane = lanes[Math.floor(Math.random() * lanes.length)];
+          const sameLaneTooClose = traffic.some(c => Math.abs(c.z - z) < SEG_LEN * 18 && c.offset === lane);
+          if (sameLaneTooClose) continue;
+          const nearbyCars = traffic.filter(c => Math.abs(c.z - z) < SEG_LEN * 12);
+          const blockedLanes = new Set(nearbyCars.map(c => c.offset));
+          if (blockedLanes.size >= 2 && !blockedLanes.has(lane)) continue;
           const type = carTypes[Math.floor(Math.random() * carTypes.length)];
           traffic.push({
             offset: lane,
@@ -1698,8 +1731,24 @@
         }
       }
 
+      function clearInputs() {
+        input.left = false;
+        input.right = false;
+        input.gas = false;
+        input.brake = false;
+        input.nitro = false;
+        input.swipeSteer = 0;
+        swipeTouchId = null;
+        [padLeft, padRight, padBrake, padGas, padNitro].forEach(el => {
+          if (el) el.classList.remove('pressed');
+        });
+      }
+
       // ---------- Reset / Start ----------
       function resetRace() {
+        clearTimeout(wipeoutTimer);
+        wipeoutTimer = null;
+        clearInputs();
         buildTrack();
         playerX = 0;
         playerZ = 0;
@@ -1723,7 +1772,9 @@
         raceTime = 0;
         lap = 1;
         hearts = 3;
+        lastRank = 8;
         calloutTimer = 0;
+        calloutEl.classList.remove('show');
         countdownTimer = 2.6;
         lastCountdownNum = 4;
         skyOffset = 0;
@@ -1789,6 +1840,9 @@
       }
 
       function finishRace(wonLabel) {
+        clearTimeout(wipeoutTimer);
+        wipeoutTimer = null;
+        clearInputs();
         state = 'finished';
         sound.updateEngine(0, false, false, false);
         sound.finish();
@@ -1990,40 +2044,44 @@
           }
         }
 
-        // Pickups / Boost Pad / Ramp at current segment
+        // Pickups / Boost Pad / Ramp across all segments crossed this frame (prevents skipping at Nitro speed)
+        const prevSegIdx = Math.floor(prevZ / SEG_LEN) % segments.length;
         const curSegIdx = Math.floor(playerZ / SEG_LEN) % segments.length;
-        const curSeg = segments[curSegIdx];
-        for (const p of curSeg.pickups) {
-          if (!p.collected && Math.abs(playerX - p.lane) < 0.30 && playerY < 260) {
-            p.collected = true;
-            if (p.type === 'coin') {
-              coins++;
-              score += 100;
-              sound.coin();
-            } else {
-              nitro = Math.min(100, nitro + 34);
-              score += 180;
-              boostFlash = 0.25;
-              showCallout('NITRO +34%', '#32d7ff');
-              sound.boost();
+        const stepsCrossed = Math.min(8, (curSegIdx - prevSegIdx + segments.length) % segments.length);
+        for (let step = 0; step <= stepsCrossed; step++) {
+          const checkSeg = segments[(prevSegIdx + step) % segments.length];
+          for (const p of checkSeg.pickups) {
+            if (!p.collected && Math.abs(playerX - p.lane) < 0.32 && playerY < 260) {
+              p.collected = true;
+              if (p.type === 'coin') {
+                coins++;
+                score += 100;
+                sound.coin();
+              } else {
+                nitro = Math.min(100, nitro + 34);
+                score += 180;
+                boostFlash = 0.25;
+                showCallout('NITRO +34%', '#32d7ff');
+                sound.boost();
+              }
             }
           }
-        }
 
-        if (curSeg.boostPad !== null && Math.abs(playerX - curSeg.boostPad) < 0.30 && playerY < 40 && boostPadTimer < 0.4) {
-          boostPadTimer = 1.15;
-          boostFlash = 0.35;
-          score += 200;
-          showCallout('TURBO PAD!', '#32d7ff');
-          sound.boost();
-        }
+          if (checkSeg.boostPad !== null && Math.abs(playerX - checkSeg.boostPad) < 0.32 && playerY < 45 && boostPadTimer < 0.4) {
+            boostPadTimer = 1.15;
+            boostFlash = 0.35;
+            score += 200;
+            showCallout('TURBO PAD!', '#32d7ff');
+            sound.boost();
+          }
 
-        if (curSeg.ramp !== null && Math.abs(playerX - curSeg.ramp) < 0.32 && playerY < 20 && speedRatio > 0.35) {
-          playerVy = 1280;
-          playerY = 12;
-          score += 300;
-          showCallout('AIR JUMP +300!', '#ffd60a');
-          sound.jump();
+          if (checkSeg.ramp !== null && Math.abs(playerX - checkSeg.ramp) < 0.34 && playerY < 24 && speedRatio > 0.35) {
+            playerVy = 1280;
+            playerY = 12;
+            score += 300;
+            showCallout('AIR JUMP +300!', '#ffd60a');
+            sound.jump();
+          }
         }
 
         // Decay timers
@@ -2040,22 +2098,29 @@
           if (calloutTimer <= 0) calloutEl.classList.remove('show');
         }
 
-        // Update Traffic & Collisions
+        // Update Traffic & Swept Collisions (no tunneling at high speed)
         for (const car of traffic) {
           const prevCarZ = car.z;
+          let prevDz = prevCarZ - prevZ;
+          if (prevDz < -trackLength / 2) prevDz += trackLength;
+          if (prevDz > trackLength / 2) prevDz -= trackLength;
+
           car.z = (car.z + car.speed * dt) % trackLength;
-          // Distance ahead wrapping
           let dz = car.z - playerZ;
           if (dz < -trackLength / 2) dz += trackLength;
           if (dz > trackLength / 2) dz -= trackLength;
 
-          if (Math.abs(dz) < 165 && playerY < 210) {
+          const minDz = Math.min(prevDz, dz);
+          const maxDz = Math.max(prevDz, dz);
+          const crossed = (Math.abs(dz) < 165) || (Math.abs(prevDz - dz) < trackLength * 0.4 && minDz <= 165 && maxDz >= -165);
+
+          if (crossed && playerY < 210) {
             const dxCar = Math.abs(playerX - car.offset);
             if (dxCar < car.w + 0.08) {
               if (invulnTimer <= 0) {
                 triggerCrash(car.offset);
               }
-            } else if (!car.nearMissed && dxCar < car.w + 0.42 && dz < 0 && speedRatio > 0.55) {
+            } else if (!car.nearMissed && dxCar < car.w + 0.44 && dz < 40 && speedRatio > 0.55) {
               car.nearMissed = true;
               nearMisses++;
               nearMissStreak++;
@@ -2131,7 +2196,9 @@
           hearts--;
           updateHeartsUI();
           if (hearts <= 0) {
-            setTimeout(() => {
+            clearTimeout(wipeoutTimer);
+            wipeoutTimer = setTimeout(() => {
+              wipeoutTimer = null;
               if (state === 'playing') finishRace('Wipeout!');
             }, 340);
           }
@@ -2146,6 +2213,13 @@
         padNitro.classList.toggle('ready', nitro >= 22);
 
         const rank = getPlayerPositionRank();
+        if (prefs.mode === 'gp' && state === 'playing' && rank < lastRank) {
+          score += 150;
+          nitro = Math.min(100, nitro + 8);
+          showCallout(`OVERTAKE! P${rank} +150`, '#30d158');
+          sound.nearMiss();
+        }
+        lastRank = rank;
         posVal.innerHTML = `${rank}<small>/8</small>`;
 
         const t = TRACKS[prefs.track];
@@ -2460,7 +2534,7 @@
         ctx.fillRect(-s * 0.1, -s * 0.99, s * 0.2, s * 0.06);
         // Tag when close
         if (s > 36) {
-          ctx.font = `800 ${Math.max(10, Math.round(s * 0.2))}px ${getComputedStyle(document.documentElement).getPropertyValue('--font')}`;
+          ctx.font = `800 ${Math.max(10, Math.round(s * 0.2))}px ${FONT_FAMILY}`;
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fff';
           ctx.fillText(r.name, 0, -s * 1.18);
@@ -2719,8 +2793,10 @@
       }
 
       function render() {
+        // Title screen is fully covered by the hero artwork; skip heavy road rendering to save battery
+        if (state === 'title') return;
         const t = TRACKS[prefs.track];
-        const useZ = state === 'title' ? demoZ : playerZ;
+        const useZ = playerZ;
         const baseSeg = segments[Math.floor(useZ / SEG_LEN) % segments.length];
         const basePercent = (useZ % SEG_LEN) / SEG_LEN;
         const playerSeg = baseSeg;
@@ -2828,7 +2904,23 @@
           maxy = s2.y;
         }
 
-        // Back-to-front draw pass for scenery, pickups, cars, rivals
+        // Bucket traffic & rivals by segment index once per frame (much faster on mobile Safari)
+        const trafficBySeg = new Map();
+        for (const car of traffic) {
+          const sIdx = Math.floor(car.z / SEG_LEN) % segments.length;
+          let list = trafficBySeg.get(sIdx);
+          if (!list) { list = []; trafficBySeg.set(sIdx, list); }
+          list.push(car);
+        }
+        const rivalsBySeg = new Map();
+        for (const r of rivals) {
+          const sIdx = Math.floor(r.z / SEG_LEN) % segments.length;
+          let list = rivalsBySeg.get(sIdx);
+          if (!list) { list = []; rivalsBySeg.set(sIdx, list); }
+          list.push(r);
+        }
+
+        // Back-to-front draw pass for scenery, pickups, cars, rivals, and finish arch
         for (let n = DRAW_DIST - 1; n > 0; n--) {
           const seg = segments[(baseSeg.index + n) % segments.length];
           const s1 = seg.p1.screen;
@@ -2840,6 +2932,29 @@
             drawScenerySprite(sp, sx, s1.y, s1.w);
           }
 
+          // Start / Finish overhead gantry arch
+          if (seg.isFinish && s1.w > 18) {
+            const postW = Math.max(3, s1.w * 0.08);
+            const archH = Math.min(height * 0.72, s1.w * 1.15);
+            const beamH = Math.max(6, archH * 0.16);
+            const leftX = s1.x - s1.w * 1.18;
+            const rightX = s1.x + s1.w * 1.18;
+            ctx.fillStyle = '#1b2028';
+            ctx.fillRect(leftX, s1.y - archH, postW, archH);
+            ctx.fillRect(rightX - postW, s1.y - archH, postW, archH);
+            const spanW = rightX - leftX;
+            const cells = 10;
+            for (let c = 0; c < cells; c++) {
+              ctx.fillStyle = c % 2 === 0 ? '#ffffff' : '#11151b';
+              ctx.fillRect(leftX + (c / cells) * spanW, s1.y - archH, spanW / cells + 0.5, beamH * 0.5);
+              ctx.fillStyle = c % 2 === 0 ? '#11151b' : '#ffffff';
+              ctx.fillRect(leftX + (c / cells) * spanW, s1.y - archH + beamH * 0.5, spanW / cells + 0.5, beamH * 0.5);
+            }
+            ctx.strokeStyle = '#ff453a';
+            ctx.lineWidth = Math.max(1.5, beamH * 0.12);
+            ctx.strokeRect(leftX, s1.y - archH, spanW, beamH);
+          }
+
           // Pickups
           for (const p of seg.pickups) {
             if (!p.collected) {
@@ -2848,15 +2963,17 @@
           }
 
           // Traffic cars in this segment
-          for (const car of traffic) {
-            if (Math.floor(car.z / SEG_LEN) % segments.length === seg.index) {
+          const segTraffic = trafficBySeg.get(seg.index);
+          if (segTraffic) {
+            for (const car of segTraffic) {
               drawTrafficCar(car, s1.x + s1.w * car.offset, s1.y, s1.w);
             }
           }
 
           // AI Rivals in this segment
-          for (const r of rivals) {
-            if (Math.floor(r.z / SEG_LEN) % segments.length === seg.index) {
+          const segRivals = rivalsBySeg.get(seg.index);
+          if (segRivals) {
+            for (const r of segRivals) {
               drawRivalBike(r, s1.x + s1.w * r.offset, s1.y, s1.w);
             }
           }
@@ -2927,28 +3044,43 @@
       }
 
       // ---------- Controls & iOS Gyro ----------
+      // Track active pointerIds per button so multi-touch thumb steering & Nitro never interfere on iPhone Safari
       function bindHold(el, key) {
+        const activePointers = new Set();
         const down = (e) => {
           e.preventDefault();
           sound.unlock();
+          activePointers.add(e.pointerId);
+          if (el.setPointerCapture) {
+            try { el.setPointerCapture(e.pointerId); } catch {}
+          }
           input[key] = true;
           el.classList.add('pressed');
         };
         const up = (e) => {
-          e.preventDefault();
-          input[key] = false;
-          el.classList.remove('pressed');
+          activePointers.delete(e.pointerId);
+          if (activePointers.size === 0) {
+            input[key] = false;
+            el.classList.remove('pressed');
+          }
         };
         el.addEventListener('pointerdown', down, { passive: false });
         el.addEventListener('pointerup', up, { passive: false });
         el.addEventListener('pointercancel', up, { passive: false });
-        el.addEventListener('pointerleave', up, { passive: false });
+        el.addEventListener('lostpointercapture', up, { passive: false });
       }
       bindHold(padLeft, 'left');
       bindHold(padRight, 'right');
       bindHold(padBrake, 'brake');
       bindHold(padGas, 'gas');
       bindHold(padNitro, 'nitro');
+
+      // Ensure iOS Safari unlocks Web Audio on the very first touch
+      window.addEventListener('touchstart', () => sound.unlock(), { once: true, passive: true });
+
+      // Prevent Safari pinch-zoom gestures during frantic play
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 
       // Swipe steering anywhere on canvas
       canvas.addEventListener('pointerdown', (e) => {
@@ -2980,11 +3112,21 @@
       });
 
       // iPhone Tilt / DeviceOrientation
+      function getScreenAngle() {
+        if (screen.orientation && typeof screen.orientation.angle === 'number') {
+          return screen.orientation.angle;
+        }
+        return typeof window.orientation === 'number' ? window.orientation : 0;
+      }
+
       function onDeviceOrientation(e) {
         if (e.gamma === null || e.gamma === undefined) return;
         // Portrait uses gamma, landscape flips to beta
-        const landscape = Math.abs(window.orientation || 0) === 90;
-        const raw = landscape ? (window.orientation === 90 ? e.beta : -e.beta) : e.gamma;
+        const angle = ((getScreenAngle() % 360) + 360) % 360;
+        let raw = e.gamma;
+        if (angle === 90) raw = e.beta;
+        else if (angle === 270) raw = -e.beta;
+        else if (angle === 180) raw = -e.gamma;
         input.tiltSteer = Math.max(-1, Math.min(1, (raw || 0) / 22));
       }
 
@@ -3009,6 +3151,7 @@
           showToast('Tilt unavailable here — using Pads');
           prefs.controls = 'pads';
           applyControlModeUI();
+          savePrefs();
         }
       }
 
@@ -3017,6 +3160,14 @@
         const k = e.key.toLowerCase();
         if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
         sound.unlock();
+        if (k === 'escape') {
+          if (!iosModal.classList.contains('hidden')) {
+            iosModal.classList.add('hidden');
+          } else if (state === 'playing' || state === 'paused') {
+            togglePause();
+          }
+          return;
+        }
         if (k === 'arrowleft' || k === 'a') input.left = true;
         if (k === 'arrowright' || k === 'd') input.right = true;
         if (k === 'arrowup' || k === 'w') input.gas = true;
@@ -3102,10 +3253,12 @@
       function togglePause() {
         if (state === 'playing') {
           state = 'paused';
+          clearInputs();
           pauseScreen.classList.remove('hidden');
           sound.updateEngine(0, false, false, false);
         } else if (state === 'paused') {
           state = 'playing';
+          clearInputs();
           pauseScreen.classList.add('hidden');
         }
       }
@@ -3129,7 +3282,11 @@
       $('raceAgainBtn').addEventListener('click', startGame);
 
       function goHome() {
+        clearTimeout(wipeoutTimer);
+        wipeoutTimer = null;
+        clearInputs();
         state = 'title';
+        sound.updateEngine(0, false, false, false);
         hud.classList.add('hidden');
         pauseScreen.classList.add('hidden');
         resultScreen.classList.add('hidden');
@@ -3145,7 +3302,7 @@
         prefs.controls = order[(order.indexOf(prefs.controls) + 1) % order.length];
         savePrefs();
         applyControlModeUI();
-        if (prefs.controls === 'tilt' && state === 'playing') requestGyroPermission();
+        if (prefs.controls === 'tilt') requestGyroPermission();
       }
       $('ctrlCycleBtn').addEventListener('click', cycleControls);
       $('pauseCtrlBtn').addEventListener('click', cycleControls);
@@ -3164,11 +3321,26 @@
 
       $('installHintBtn').addEventListener('click', () => iosModal.classList.remove('hidden'));
       $('closeIosBtn').addEventListener('click', () => iosModal.classList.add('hidden'));
-
-      // Auto-pause when user backgrounds app on iPhone
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden && state === 'playing') togglePause();
+      $('copyLinkBtn').addEventListener('click', async () => {
+        const url = window.location.href;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+            showToast('Game link copied for Safari!');
+            return;
+          }
+        } catch {}
+        showToast('Share URL from Safari address bar');
       });
+
+      // Auto-pause and clear stuck keys when user backgrounds app on iPhone
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          clearInputs();
+          if (state === 'playing') togglePause();
+        }
+      });
+      window.addEventListener('blur', () => clearInputs());
 
       // Boot
       buildTrack();

@@ -17,17 +17,18 @@ An iPhone-ready arcade superbike racing game featuring the rider from your uploa
   - **Keyboard** fallback (`←`/`→` or `A`/`D`, `↑`/`W`, `↓`/`S`, `Space`/`Shift` for Nitro, `P` to pause)
 - **iOS Polish**: `viewport-fit=cover`, safe-area insets for Notch / Dynamic Island, `100dvh`, `touch-action: none`, Web Audio engine synth unlocked on first tap, and offline caching via service worker.
 
+## Play Now in Safari (Live URL)
+**[https://shreebatsabpudasainee-boop.github.io/Anush-bike-game/](https://shreebatsabpudasainee-boop.github.io/Anush-bike-game/)**
+
 ## How to Play on Your iPhone
 
 ### Option 1: Install to iPhone Home Screen (Fastest — No Mac Needed)
-1. Host `/home/antigravity/apex-rider-ios/` on any HTTPS host (e.g., GitHub Pages, Netlify Drop, Vercel, or Cloudflare Pages). Note: HTTPS is required for **Service Worker offline play** and **iOS Tilt/Gyro permissions**.
-2. Open the link in **Safari** on your iPhone.
-3. Tap the **Share** icon → **Add to Home Screen**.
-4. Launch **Apex Rider** directly from your Home Screen icon in full-screen app mode!
+1. Open the live URL above in **Safari** on your iPhone (HTTPS is enabled via GitHub Pages for **Service Worker offline play** and **iOS Tilt/Gyro permissions**).
+2. Tap the **Share** icon → **Add to Home Screen**.
+3. Launch **Apex Rider** directly from your Home Screen icon in full-screen app mode!
 
 ### Option 2: Test Locally on Wi-Fi
 ```bash
-cd apex-rider-ios
 python3 -m http.server 8080
 ```
 Open `http://<your-computer-ip>:8080` on Safari on the same Wi-Fi network.
